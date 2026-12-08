@@ -1,0 +1,61 @@
+name: Run agent
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t2f-news-agent
+  cancel-in-progress: false
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          if [ -f requirements.txt ]; then
+            pip install --disable-pip-version-check --no-input -r requirements.txt
+          fi
+
+      - name: Run agent
+        env:
+          DB_PROVIDER: supabase
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          ENABLE_SLOVENIAN: ${{ vars.ENABLE_SLOVENIAN }}
+          SL_TELEGRAM_BOT_TOKEN: ${{ secrets.SL_TELEGRAM_BOT_TOKEN }}
+          SL_CHANNEL_ID: ${{ secrets.SL_CHANNEL_ID }}
+        run: |
+          for name in SUPABASE_DATABASE_URL OPENAI_API_KEY TELEGRAM_TOKEN TELEGRAM_CHANNEL_ID; do
+            if [ -z "${!name}" ]; then
+              echo "Missing required secret: $name" >&2
+              exit 1
+            fi
+          done
+          if [ "${ENABLE_SLOVENIAN,,}" = "true" ] && { [ -z "$SL_TELEGRAM_BOT_TOKEN" ] || [ -z "$SL_CHANNEL_ID" ]; }; then
+            echo "Slovenian channel secrets are missing" >&2
+            exit 1
+          fi
+          python main.py
