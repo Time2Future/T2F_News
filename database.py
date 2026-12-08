@@ -15,17 +15,9 @@ def _connect():
 
 
 def get_database_url():
-    provider = os.getenv("DB_PROVIDER", "render").strip().lower()
-    if provider == "render":
-        url = os.getenv("RENDER_DATABASE_URL") or os.getenv("DATABASE_URL")
-        setting = "RENDER_DATABASE_URL или DATABASE_URL"
-    elif provider == "supabase":
-        url = os.getenv("SUPABASE_DATABASE_URL")
-        setting = "SUPABASE_DATABASE_URL"
-    else:
-        raise ValueError("DB_PROVIDER должен быть render или supabase")
+    url = os.getenv("SUPABASE_DATABASE_URL")
     if not url or not url.strip():
-        raise ValueError(f"Не задан адрес базы данных: {setting}")
+        raise ValueError("Не задан адрес базы данных: SUPABASE_DATABASE_URL")
     return url
 
 
