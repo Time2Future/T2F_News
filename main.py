@@ -1,12 +1,11 @@
 import asyncio
 import logging
-import math
 import os
 
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from database import get_pending_news, is_already_sent, mark_as_ignored, mark_as_sent
+from database import get_pending_news, mark_as_ignored, mark_as_sent
 from news_tools import fetch_ai_news
 from telegram_bot import send_message_to_channel, send_message_to_slovenian_channel
 from telegram_format import escape_telegram_text, format_telegram_link
@@ -111,42 +110,6 @@ def generate_telegram_post_slovenian(news_item):
     )
 
 
-async def publish_with_delay(news_item, delay_minutes):
-    logging.info(f"Старт publish_with_delay: {news_item}, задержка: {delay_minutes} мин")
-    await asyncio.sleep(delay_minutes * 60)
-    if should_ignore({
-        "title": news_item[0],
-        "summary": news_item[1],
-        "link": news_item[2]
-    }):
-        logging.info(f"Новость проигнорирована по ключевым словам: {news_item[2]}")
-        return
-    try:
-        if is_already_sent(news_item[2]):
-            logging.info(f"Уже отправлено, пропускаем: {news_item[2]}")
-            return
-        post = generate_telegram_post({
-            "title": news_item[0],
-            "summary": news_item[1],
-            "link": news_item[2]
-        })
-        logging.info(f"Отправка новости: {news_item[2]}")
-        await send_message_to_channel(post)
-        if ENABLE_SLOVENIAN:
-            try:
-                sl_post = generate_telegram_post_slovenian({
-                    "title": news_item[0],
-                    "summary": news_item[1],
-                    "link": news_item[2]
-                })
-                await send_message_to_slovenian_channel(sl_post)
-            except Exception as e2:
-                logging.error(f"Ошибка генерации/отправки словенской версии: {e2}")
-        mark_as_sent(news_item[2])
-        logging.info(f"Новость успешно отправлена: {news_item[2]}")
-    except Exception as e:
-        logging.error(f"Ошибка при отложенной публикации: {e}")
-
 async def async_main():
     logging.info("Старт async_main")
     fetch_ai_news()
@@ -188,26 +151,6 @@ async def async_main():
             logging.info(f"Первая новость успешно отправлена: {first[2]}")
         except Exception as e:
             logging.error(f"Ошибка при отправке первой новости: {e}")
-
-    rest = pending[1:]
-    if rest:
-        cron_interval = 10  # Cron запускается каждые 10 минут
-        active_window = cron_interval - 1  # 9 минут на публикации
-        interval = max(1, math.floor(active_window / len(rest)))
-        logging.info(f"Планирую {len(rest)} отложенных публикаций, интервал: {interval} мин")
-        tasks = []
-        for i, item in enumerate(rest):
-            if should_ignore({
-                "title": item[0],
-                "summary": item[1],
-                "link": item[2]
-            }):
-                logging.info(f"Новость проигнорирована по ключевым словам: {item[2]}")
-                mark_as_ignored(item[2])
-                continue
-            delay = (i + 1) * interval
-            tasks.append(publish_with_delay(item, delay))
-        await asyncio.gather(*tasks, return_exceptions=True)
 
     logging.info("🎉 Скрипт завершил работу.")
 
