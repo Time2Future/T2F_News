@@ -2,7 +2,7 @@ name: Run agent
 
 on:
   schedule:
-    - cron: '5,15,25,35,45,55 * * * *'
+    - cron: '6,16,26,36,46,56 * * * *'
   workflow_dispatch:
 
 permissions:
